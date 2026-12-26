@@ -92,7 +92,7 @@ object Formatters {
     fun friendlyPath(path: String, primaryRoot: String?): String {
         if (!primaryRoot.isNullOrBlank() && path.startsWith(primaryRoot)) {
             val rel = path.removePrefix(primaryRoot).trimStart('/')
-            return if (rel.isEmpty()) "Internal storage" else "Internal storage / ${rel.replace('/', " / ")}"
+            return if (rel.isEmpty()) "Internal storage" else "Internal storage / ${rel.replace("/", " / ")}"
         }
         return path
     }

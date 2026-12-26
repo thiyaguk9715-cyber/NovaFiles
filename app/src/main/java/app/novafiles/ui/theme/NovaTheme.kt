@@ -5,8 +5,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -221,30 +220,25 @@ object CategoryPalette {
     val Other = Color(0xFF94A3B8)
 }
 
-private val NovaExpressiveMotion = object : MotionScheme {
-    override fun <T> defaultSpatialSpec() = androidx.compose.animation.core.spring<T>(
+/**
+ * Material 3 Expressive spring physics tokens tuned for Nothing Phone (3a) 120Hz AMOLED display.
+ */
+object NovaExpressiveMotion {
+    fun <T> defaultSpatial() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 0.72f,
         stiffness = 380f
     )
-    override fun <T> fastSpatialSpec() = androidx.compose.animation.core.spring<T>(
+    fun <T> fastSpatial() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 0.68f,
         stiffness = 800f
     )
-    override fun <T> slowSpatialSpec() = androidx.compose.animation.core.spring<T>(
+    fun <T> slowSpatial() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 0.78f,
         stiffness = 200f
     )
-    override fun <T> defaultEffectsSpec() = androidx.compose.animation.core.spring<T>(
+    fun <T> defaultEffects() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 1.0f,
         stiffness = 1600f
-    )
-    override fun <T> fastEffectsSpec() = androidx.compose.animation.core.spring<T>(
-        dampingRatio = 1.0f,
-        stiffness = 3800f
-    )
-    override fun <T> slowEffectsSpec() = androidx.compose.animation.core.spring<T>(
-        dampingRatio = 1.0f,
-        stiffness = 800f
     )
 }
 
@@ -282,9 +276,8 @@ fun NovaFilesTheme(
         }
     }
 
-    MaterialExpressiveTheme(
+    MaterialTheme(
         colorScheme = colorScheme,
-        motionScheme = NovaExpressiveMotion,
         shapes = NovaShapes,
         typography = NovaTypography,
         content = content

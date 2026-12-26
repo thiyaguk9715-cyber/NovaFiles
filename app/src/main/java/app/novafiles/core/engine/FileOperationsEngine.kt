@@ -76,8 +76,8 @@ class FileOperationsEngine {
         sortOption: SortOption,
         sortOrder: SortOrder
     ): List<FileItem> {
-        val comparator = when (sortOption) {
-            SortOption.NAME -> compareBy<FileItem>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        val comparator: Comparator<FileItem> = when (sortOption) {
+            SortOption.NAME -> compareBy<FileItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
             SortOption.DATE -> compareBy<FileItem> { it.lastModified }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             SortOption.SIZE -> compareBy<FileItem> { it.size }
