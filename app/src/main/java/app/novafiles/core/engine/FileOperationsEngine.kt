@@ -76,16 +76,14 @@ class FileOperationsEngine {
         sortOption: SortOption,
         sortOrder: SortOrder
     ): List<FileItem> {
-        val comparator: Comparator<FileItem> = when (sortOption) {
+        val primaryComparator: Comparator<FileItem> = when (sortOption) {
             SortOption.NAME -> compareBy<FileItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
-            SortOption.DATE -> compareBy<FileItem> { it.lastModified }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-            SortOption.SIZE -> compareBy<FileItem> { it.size }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-            SortOption.TYPE -> compareBy<FileItem> { it.extension.lowercase(Locale.ROOT) }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            SortOption.DATE -> compareBy { it.lastModified }
+            SortOption.SIZE -> compareBy { it.size }
+            SortOption.TYPE -> compareBy { it.extension.lowercase(Locale.ROOT) }
         }
-        val ordered = if (sortOrder == SortOrder.ASC) comparator else comparator.reversed()
+        val ordered = (if (sortOrder == SortOrder.ASC) primaryComparator else primaryComparator.reversed())
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         // Always keep folders grouped before files for predictable file manager navigation
         return items.sortedWith(compareBy<FileItem> { !it.isDirectory }.then(ordered))
     }

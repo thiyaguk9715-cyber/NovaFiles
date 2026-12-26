@@ -22,6 +22,7 @@ class RecycleBinEngineTest {
         val bin = RecycleBinEngine(trashDir)
 
         val file = File(work, "report.txt").apply { writeText("quarterly data") }
+        val expectedSize = file.length()
         val trashed = bin.moveToTrash(file)
         assertTrue(trashed is OperationOutcome.Success)
         assertFalse(file.exists())
@@ -29,7 +30,7 @@ class RecycleBinEngineTest {
         val entries = bin.listEntries()
         assertEquals(1, entries.size)
         assertEquals("report.txt", entries.first().originalName)
-        assertEquals(file.length() + 0L, bin.totalSize())
+        assertEquals(expectedSize, bin.totalSize())
 
         // Recreate conflict at original location so restore safely appends suffix
         File(work, "report.txt").writeText("new file")
