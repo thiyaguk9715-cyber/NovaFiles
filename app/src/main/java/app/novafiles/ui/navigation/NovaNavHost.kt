@@ -1,12 +1,13 @@
 package app.novafiles.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +21,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -40,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,16 +77,18 @@ import app.novafiles.ui.screens.ImageViewerScreen
 import app.novafiles.ui.screens.LargeFilesScreen
 import app.novafiles.ui.screens.MediaPlayerScreen
 import app.novafiles.ui.screens.PdfViewerScreen
+import app.novafiles.ui.screens.SearchScreen
 import app.novafiles.ui.screens.SettingsScreen
 import app.novafiles.ui.screens.StorageAnalysisScreen
-import app.novafiles.ui.screens.TrashScreen
 import app.novafiles.ui.screens.ToolsScreen
+import app.novafiles.ui.screens.TrashScreen
 import app.novafiles.ui.state.NovaViewModel
 import java.io.File
 
 private object Routes {
     const val HOME = "home"
     const val BROWSE = "browse"
+    const val SEARCH = "search"
     const val TOOLS = "tools"
     const val SETTINGS = "settings"
     const val TRASH = "trash"
@@ -93,11 +107,12 @@ private data class NavTab(
     val icon: ImageVector
 )
 
+// Exact 4-tab structure matching Fylo: Home, Browse, Search, Tools (Settings is in Home top-right gear!)
 private val primaryTabs = listOf(
     NavTab(Routes.HOME, "Home", Icons.Rounded.Home),
     NavTab(Routes.BROWSE, "Browse", Icons.Rounded.Folder),
-    NavTab(Routes.TOOLS, "Tools", Icons.Rounded.Build),
-    NavTab(Routes.SETTINGS, "Settings", Icons.Rounded.Settings)
+    NavTab(Routes.SEARCH, "Search", Icons.Rounded.Search),
+    NavTab(Routes.TOOLS, "Tools", Icons.Rounded.GridView)
 )
 
 @Composable
@@ -118,13 +133,21 @@ fun NovaFilesRoot(
         }
     }
 
-    var searchFocusRequested by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showQuickAddMenu by remember { mutableStateOf(false) }
     var pendingRename by remember { mutableStateOf<FileItem?>(null) }
     var pendingDeletePaths by remember { mutableStateOf<List<String>?>(null) }
     var pendingZipPaths by remember { mutableStateOf<List<String>?>(null) }
 
-    val openItemSmart: (FileItem) -> Unit = { item ->
+    val requestDelete: (List<String>) -> Unit = { paths ->
+        if (prefs.confirmBeforeDelete) {
+            pendingDeletePaths = paths
+        } else {
+            viewModel.moveToTrash(paths)
+        }
+    }
+
+    val openItemSmart: (FileItem, List<FileItem>) -> Unit = { item, pool ->
         when {
             item.isDirectory -> {
                 viewModel.navigateToFolder(item.path)
@@ -133,7 +156,7 @@ fun NovaFilesRoot(
                 }
             }
             item.isImage -> {
-                viewModel.openImageViewer(item)
+                viewModel.openImageViewer(item, pool)
                 navController.navigate(Routes.IMAGE_VIEWER)
             }
             item.isPdf -> {
@@ -166,9 +189,12 @@ fun NovaFilesRoot(
     }
 
     val isMainTab = currentRoute in primaryTabs.map { it.route }
+    val showFab = currentRoute == Routes.HOME || currentRoute == Routes.BROWSE
 
-    // Smart back handling when browsing nested folders or multi-select
-    BackHandler(enabled = currentRoute == Routes.BROWSE && (state.selectionMode || state.searchQuery.isNotBlank() || state.isCategoryMode || state.currentPath != state.primaryRoot)) {
+    BackHandler(
+        enabled = currentRoute == Routes.BROWSE &&
+            (state.selectionMode || state.isCategoryMode || state.specialModeLabel != null || state.currentPath != state.primaryRoot)
+    ) {
         viewModel.navigateUp()
     }
 
@@ -185,15 +211,9 @@ fun NovaFilesRoot(
             composable(Routes.HOME) {
                 HomeScreen(
                     state = state,
-                    favoritePaths = prefs.favoritePaths,
-                    hapticsEnabled = prefs.hapticsEnabled,
+                    favoritesCount = prefs.favoritePaths.size,
                     onGrantAccess = onRequestStoragePermission,
-                    onRefresh = { viewModel.refreshAll() },
-                    onOpenSearch = {
-                        searchFocusRequested = true
-                        viewModel.navigateToFolder(state.primaryRoot)
-                        navigateTab(Routes.BROWSE)
-                    },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenStorageRoot = { path ->
                         viewModel.navigateToFolder(path)
                         navigateTab(Routes.BROWSE)
@@ -202,14 +222,79 @@ fun NovaFilesRoot(
                         viewModel.openCategory(cat)
                         navigateTab(Routes.BROWSE)
                     },
+                    onOpenRecentFiles = {
+                        viewModel.openRecentFilesBrowse()
+                        navigateTab(Routes.BROWSE)
+                    },
                     onOpenDownloads = {
                         viewModel.openDownloads()
                         navigateTab(Routes.BROWSE)
                     },
-                    onOpenAnalyzer = { navController.navigate(Routes.ANALYZER) },
-                    onOpenDuplicates = { navController.navigate(Routes.DUPLICATES) },
-                    onOpenTrash = { navController.navigate(Routes.TRASH) },
-                    onOpenItem = openItemSmart,
+                    onOpenFavorites = {
+                        viewModel.openFavoritesBrowse()
+                        navigateTab(Routes.BROWSE)
+                    },
+                    onOpenCleanup = { navController.navigate(Routes.DUPLICATES) },
+                    onOpenTrash = { navController.navigate(Routes.TRASH) }
+                )
+            }
+
+            composable(Routes.BROWSE) {
+                BrowseScreen(
+                    state = state,
+                    viewMode = prefs.viewMode,
+                    sortOption = prefs.sortOption,
+                    sortOrder = prefs.sortOrder,
+                    showHidden = prefs.showHiddenFiles,
+                    favoritePaths = prefs.favoritePaths,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    onGrantAccess = onRequestStoragePermission,
+                    onNavigateFolder = { viewModel.navigateToFolder(it) },
+                    onNavigateUp = {
+                        if (!viewModel.navigateUp()) {
+                            navigateTab(Routes.HOME)
+                        }
+                    },
+                    onSelectCategory = { viewModel.openCategory(it) },
+                    onSetViewMode = { viewModel.setViewMode(it) },
+                    onApplySort = { opt, ord -> viewModel.setSort(opt, ord) },
+                    onToggleHidden = { viewModel.setShowHidden(it) },
+                    onRefresh = { viewModel.refreshCurrentBrowse() },
+                    onNewFolder = { showNewFolderDialog = true },
+                    onSelectAll = { viewModel.selectAllVisible() },
+                    onPasteHere = { viewModel.executePaste(state.currentPath) },
+                    onCancelClipboard = { viewModel.clearClipboard() },
+                    onItemClick = { item ->
+                        if (state.selectionMode) {
+                            viewModel.toggleSelection(item.path)
+                        } else {
+                            openItemSmart(item, state.directoryItems)
+                        }
+                    },
+                    onItemLongClick = { item -> viewModel.toggleSelection(item.path) },
+                    onToggleFavorite = { viewModel.toggleFavorite(it) },
+                    onRenameItem = { pendingRename = it },
+                    onCopyItem = { viewModel.stageClipboard(listOf(it.path), ClipboardMode.COPY) },
+                    onMoveItem = { viewModel.stageClipboard(listOf(it.path), ClipboardMode.MOVE) },
+                    onCompressItem = { pendingZipPaths = listOf(it.path) },
+                    onShareItem = { viewModel.sharePaths(listOf(it.path)) },
+                    onDetailsItem = { viewModel.showDetails(it) },
+                    onDeleteItem = { requestDelete(listOf(it.path)) }
+                )
+            }
+
+            composable(Routes.SEARCH) {
+                SearchScreen(
+                    state = state,
+                    recentSearches = prefs.recentSearches,
+                    favoritePaths = prefs.favoritePaths,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    onGrantAccess = onRequestStoragePermission,
+                    onQueryChange = { viewModel.updateGlobalSearch(it) },
+                    onSubmitQuery = { viewModel.submitSearchQuery(it) },
+                    onCategoryChange = { viewModel.updateGlobalSearch(state.searchQuery, it) },
+                    onClearRecentSearches = { viewModel.clearRecentSearches() },
+                    onItemClick = { openItemSmart(it, state.searchResults) },
                     onToggleFavorite = { viewModel.toggleFavorite(it) },
                     onRenameItem = { pendingRename = it },
                     onCopyItem = {
@@ -223,53 +308,7 @@ fun NovaFilesRoot(
                     onCompressItem = { pendingZipPaths = listOf(it.path) },
                     onShareItem = { viewModel.sharePaths(listOf(it.path)) },
                     onDetailsItem = { viewModel.showDetails(it) },
-                    onDeleteItem = { pendingDeletePaths = listOf(it.path) }
-                )
-            }
-
-            composable(Routes.BROWSE) {
-                BrowseScreen(
-                    state = state,
-                    viewMode = prefs.viewMode,
-                    sortOption = prefs.sortOption,
-                    sortOrder = prefs.sortOrder,
-                    showHidden = prefs.showHiddenFiles,
-                    favoritePaths = prefs.favoritePaths,
-                    hapticsEnabled = prefs.hapticsEnabled,
-                    searchInitiallyFocused = searchFocusRequested,
-                    onSearchFocusConsumed = { searchFocusRequested = false },
-                    onGrantAccess = onRequestStoragePermission,
-                    onNavigateFolder = { viewModel.navigateToFolder(it) },
-                    onNavigateUp = {
-                        if (!viewModel.navigateUp()) {
-                            navigateTab(Routes.HOME)
-                        }
-                    },
-                    onSelectCategory = { viewModel.openCategory(it) },
-                    onSearchQueryChange = { viewModel.updateSearchQuery(it) },
-                    onToggleViewMode = { viewModel.toggleViewMode() },
-                    onApplySort = { opt, ord -> viewModel.setSort(opt, ord) },
-                    onToggleHidden = { viewModel.setShowHidden(it) },
-                    onRefresh = { viewModel.refreshCurrentBrowse() },
-                    onNewFolder = { showNewFolderDialog = true },
-                    onPasteHere = { viewModel.executePaste(state.currentPath) },
-                    onCancelClipboard = { viewModel.clearClipboard() },
-                    onItemClick = { item ->
-                        if (state.selectionMode) {
-                            viewModel.toggleSelection(item.path)
-                        } else {
-                            openItemSmart(item)
-                        }
-                    },
-                    onItemLongClick = { item -> viewModel.toggleSelection(item.path) },
-                    onToggleFavorite = { viewModel.toggleFavorite(it) },
-                    onRenameItem = { pendingRename = it },
-                    onCopyItem = { viewModel.stageClipboard(listOf(it.path), ClipboardMode.COPY) },
-                    onMoveItem = { viewModel.stageClipboard(listOf(it.path), ClipboardMode.MOVE) },
-                    onCompressItem = { pendingZipPaths = listOf(it.path) },
-                    onShareItem = { viewModel.sharePaths(listOf(it.path)) },
-                    onDetailsItem = { viewModel.showDetails(it) },
-                    onDeleteItem = { pendingDeletePaths = listOf(it.path) }
+                    onDeleteItem = { requestDelete(listOf(it.path)) }
                 )
             }
 
@@ -289,6 +328,14 @@ fun NovaFilesRoot(
                         viewModel.navigateToFolder(state.primaryRoot)
                         viewModel.emitMessage("Long-press items, then tap the ZIP icon to compress")
                         navigateTab(Routes.BROWSE)
+                    },
+                    onOpenFavorites = {
+                        viewModel.openFavoritesBrowse()
+                        navigateTab(Routes.BROWSE)
+                    },
+                    onOpenRecents = {
+                        viewModel.openRecentFilesBrowse()
+                        navigateTab(Routes.BROWSE)
                     }
                 )
             }
@@ -297,14 +344,19 @@ fun NovaFilesRoot(
                 SettingsScreen(
                     prefs = prefs,
                     hasStoragePermission = state.hasStoragePermission,
+                    onBack = { navController.popBackStack() },
                     onGrantAccess = onRequestStoragePermission,
                     onSetThemeMode = { viewModel.setThemeMode(it) },
                     onSetDynamicColor = { viewModel.setDynamicColor(it) },
+                    onSetFloatingNavBar = { viewModel.setFloatingNavBar(it) },
                     onSetViewMode = { viewModel.setViewMode(it) },
+                    onSetFoldersFirst = { viewModel.setFoldersFirst(it) },
                     onSetShowHidden = { viewModel.setShowHidden(it) },
+                    onSetConfirmDelete = { viewModel.setConfirmBeforeDelete(it) },
                     onSetLargeThresholdMb = { viewModel.setLargeFileThresholdMb(it) },
                     onSetHaptics = { viewModel.setHapticsEnabled(it) },
                     onClearThumbCache = { viewModel.emitMessage("Thumbnail cache cleared") },
+                    onClearRecentSearches = { viewModel.clearRecentSearches() },
                     onOpenTrash = { navController.navigate(Routes.TRASH) }
                 )
             }
@@ -351,7 +403,7 @@ fun NovaFilesRoot(
                     onGrantAccess = onRequestStoragePermission,
                     onChangeThreshold = { viewModel.setLargeFileThresholdMb(it) },
                     onRunScan = { viewModel.runLargeFilesScan() },
-                    onOpenItem = openItemSmart,
+                    onOpenItem = { openItemSmart(it, state.largeFiles) },
                     onTrashPaths = { viewModel.moveToTrash(it) }
                 )
             }
@@ -362,7 +414,7 @@ fun NovaFilesRoot(
                     onBack = { navController.popBackStack() },
                     onGrantAccess = onRequestStoragePermission,
                     onRunScan = { viewModel.runDuplicateScan() },
-                    onOpenItem = openItemSmart,
+                    onOpenItem = { openItemSmart(it, state.duplicateGroups.flatMap { g -> g.files }) },
                     onTrashPaths = { viewModel.moveToTrash(it) }
                 )
             }
@@ -411,13 +463,13 @@ fun NovaFilesRoot(
             }
         }
 
-        // Snackbar positioned cleanly above floating nav bar
+        // Snackbar positioned above bottom navigation
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (isMainTab) 86.dp else 16.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = if (isMainTab) 92.dp else 16.dp, start = 16.dp, end = 16.dp)
         )
 
         // Contextual multi-select floating toolbar
@@ -427,7 +479,7 @@ fun NovaFilesRoot(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            val allVisible = state.visibleItems.map { it.path }.toSet()
+            val allVisible = state.directoryItems.map { it.path }.toSet()
             SelectionFloatingToolbar(
                 selectedCount = state.selectedPaths.size,
                 allSelected = allVisible.isNotEmpty() && state.selectedPaths.containsAll(allVisible),
@@ -436,22 +488,127 @@ fun NovaFilesRoot(
                 onMove = { viewModel.stageClipboard(state.selectedPaths.toList(), ClipboardMode.MOVE) },
                 onZip = { pendingZipPaths = state.selectedPaths.toList() },
                 onShare = { viewModel.sharePaths(state.selectedPaths.toList()) },
-                onDelete = { pendingDeletePaths = state.selectedPaths.toList() },
+                onDelete = { requestDelete(state.selectedPaths.toList()) },
                 onClear = { viewModel.clearSelection() }
             )
         }
 
-        // Expressive floating pill bottom navigation bar
+        // Fylo-style bottom chrome: compact floating pill + detached right-side squircle + FAB
         AnimatedVisibility(
             visible = isMainTab && !(currentRoute == Routes.BROWSE && state.selectionMode),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            ExpressiveFloatingNavBar(
-                currentRoute = currentRoute,
-                onSelect = navigateTab
-            )
+            if (prefs.floatingNavBar) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    FloatingPillNavCapsule(
+                        currentRoute = currentRoute,
+                        onSelect = navigateTab,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (showFab) {
+                        Spacer(Modifier.width(12.dp))
+                        Box {
+                            FloatingActionButton(
+                                onClick = {
+                                    if (currentRoute == Routes.BROWSE && !state.isCategoryMode && state.specialModeLabel == null) {
+                                        showNewFolderDialog = true
+                                    } else {
+                                        showQuickAddMenu = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                elevation = FloatingActionButtonDefaults.elevation(
+                                    defaultElevation = 6.dp,
+                                    pressedElevation = 10.dp
+                                ),
+                                modifier = Modifier.size(58.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Quick actions",
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showQuickAddMenu,
+                                onDismissRequest = { showQuickAddMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("New folder") },
+                                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                                    onClick = {
+                                        showQuickAddMenu = false
+                                        viewModel.navigateToFolder(state.primaryRoot)
+                                        navigateTab(Routes.BROWSE)
+                                        showNewFolderDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Analyze storage") },
+                                    leadingIcon = { Icon(Icons.Rounded.PieChart, contentDescription = null) },
+                                    onClick = {
+                                        showQuickAddMenu = false
+                                        navController.navigate(Routes.ANALYZER)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Create ZIP") },
+                                    leadingIcon = { Icon(Icons.Rounded.FolderZip, contentDescription = null) },
+                                    onClick = {
+                                        showQuickAddMenu = false
+                                        viewModel.navigateToFolder(state.primaryRoot)
+                                        viewModel.emitMessage("Long-press items, then tap the ZIP icon to compress")
+                                        navigateTab(Routes.BROWSE)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Recycle Bin") },
+                                    leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                                    onClick = {
+                                        showQuickAddMenu = false
+                                        navController.navigate(Routes.TRASH)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Docked bottom bar when "Floating navigation bar" is toggled OFF in Settings
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        primaryTabs.forEach { tab ->
+                            ExpandableNavTabItem(
+                                tab = tab,
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateTab(tab.route) }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -463,7 +620,7 @@ fun NovaFilesRoot(
             initialValue = "",
             confirmLabel = "Create",
             onConfirm = { name ->
-                viewModel.createFolder(state.currentPath, name)
+                viewModel.createFolder(state.currentPath.ifBlank { state.primaryRoot }, name)
                 showNewFolderDialog = false
             },
             onDismiss = { showNewFolderDialog = false }
@@ -543,61 +700,75 @@ fun NovaFilesRoot(
 }
 
 @Composable
-private fun ExpressiveFloatingNavBar(
+private fun FloatingPillNavCapsule(
     currentRoute: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .fillMaxWidth(),
+        modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        tonalElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        tonalElevation = 4.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             primaryTabs.forEach { tab ->
-                val selected = currentRoute == tab.route
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
-                        )
-                        .clickable { onSelect(tab.route) }
-                        .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(22.dp)
-                        )
-                        if (selected) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
+                ExpandableNavTabItem(
+                    tab = tab,
+                    selected = currentRoute == tab.route,
+                    onClick = { onSelect(tab.route) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableNavTabItem(
+    tab: NavTab,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = selected,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "nav_tab_expand"
+        ) { isSelected ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
+                if (isSelected) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
         }

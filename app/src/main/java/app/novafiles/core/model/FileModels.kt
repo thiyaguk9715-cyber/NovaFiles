@@ -26,9 +26,10 @@ enum class SortOrder(val label: String) {
     DESC("Descending")
 }
 
-enum class ViewMode {
-    LIST,
-    GRID
+enum class ViewMode(val label: String) {
+    LIST("List"),
+    GRID("Grid"),
+    GALLERY("Gallery")
 }
 
 enum class ConflictPolicy {

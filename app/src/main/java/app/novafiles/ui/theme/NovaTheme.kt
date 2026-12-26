@@ -13,7 +13,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -23,80 +25,76 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import app.novafiles.core.model.FileCategory
 import app.novafiles.core.model.ThemeMode
 
-// Original NovaFiles expressive palette (high contrast, crafted for AMOLED clarity)
-private val NovaTealLight = Color(0xFF006B60)
-private val NovaTealContainerLight = Color(0xFF9DF2E5)
-private val NovaIndigoLight = Color(0xFF3E56B5)
-private val NovaIndigoContainerLight = Color(0xFFDEE2FF)
-private val NovaCoralLight = Color(0xFFB33E2C)
-private val NovaCoralContainerLight = Color(0xFFFFDAD3)
+// Fylo-inspired Light palette: cool off-white canvas + royal cobalt blue + soft periwinkle containers
+private val CobaltLight = Color(0xFF2F5BE3)
+private val PeriwinkleContainerLight = Color(0xFFDCE4FF)
+private val PeriwinkleOnContainerLight = Color(0xFF0A2066)
 
-private val NovaTealDark = Color(0xFF3AE6CE)
-private val NovaTealOnDark = Color(0xFF003731)
-private val NovaTealContainerDark = Color(0xFF074E46)
-private val NovaIndigoDark = Color(0xFFA9BDFF)
-private val NovaIndigoContainerDark = Color(0xFF23398C)
-private val NovaCoralDark = Color(0xFFFFB4A6)
-private val NovaCoralContainerDark = Color(0xFF6A2317)
+// Fylo-inspired Dark/AMOLED warm palette: true black / warm espresso + peach-tan accents
+private val PeachDark = Color(0xFFE8B98D)
+private val PeachOnDark = Color(0xFF3E240E)
+private val EspressoContainerDark = Color(0xFF38281B)
+private val EspressoOnContainerDark = Color(0xFFFFDCC2)
 
 private val NovaLightColors = lightColorScheme(
-    primary = NovaTealLight,
+    primary = CobaltLight,
     onPrimary = Color.White,
-    primaryContainer = NovaTealContainerLight,
-    onPrimaryContainer = Color(0xFF00201C),
-    secondary = NovaIndigoLight,
+    primaryContainer = PeriwinkleContainerLight,
+    onPrimaryContainer = PeriwinkleOnContainerLight,
+    secondary = Color(0xFF4F5D8C),
     onSecondary = Color.White,
-    secondaryContainer = NovaIndigoContainerLight,
-    onSecondaryContainer = Color(0xFF001453),
-    tertiary = NovaCoralLight,
+    secondaryContainer = Color(0xFFE3E8FC),
+    onSecondaryContainer = Color(0xFF141E40),
+    tertiary = Color(0xFFB33E2C),
     onTertiary = Color.White,
-    tertiaryContainer = NovaCoralContainerLight,
+    tertiaryContainer = Color(0xFFFFDAD4),
     onTertiaryContainer = Color(0xFF3E0500),
-    background = Color(0xFFF5F7FA),
-    onBackground = Color(0xFF10151C),
-    surface = Color(0xFFF5F7FA),
-    onSurface = Color(0xFF10151C),
-    surfaceVariant = Color(0xFFE4E9F0),
-    onSurfaceVariant = Color(0xFF424B57),
+    background = Color(0xFFF9F9FC),
+    onBackground = Color(0xFF131620),
+    surface = Color(0xFFF9F9FC),
+    onSurface = Color(0xFF131620),
+    surfaceVariant = Color(0xFFE8ECF5),
+    onSurfaceVariant = Color(0xFF4C5366),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF0F3F8),
-    surfaceContainer = Color(0xFFE9EDF4),
-    surfaceContainerHigh = Color(0xFFE1E6EE),
-    surfaceContainerHighest = Color(0xFFD9E0E9),
-    outline = Color(0xFF6F7A88),
-    outlineVariant = Color(0xFFC5CDD8),
+    surfaceContainerLow = Color(0xFFF2F4F9),
+    surfaceContainer = Color(0xFFECEFF6),
+    surfaceContainerHigh = Color(0xFFE5E9F2),
+    surfaceContainerHighest = Color(0xFFDCE2EE),
+    outline = Color(0xFF72798C),
+    outlineVariant = Color(0xFFD6DCE9),
     error = Color(0xFFBA1A1A),
     onError = Color.White
 )
 
 private val NovaDarkColors = darkColorScheme(
-    primary = NovaTealDark,
-    onPrimary = NovaTealOnDark,
-    primaryContainer = NovaTealContainerDark,
-    onPrimaryContainer = Color(0xFF9DF2E5),
-    secondary = NovaIndigoDark,
-    onSecondary = Color(0xFF0B216E),
-    secondaryContainer = NovaIndigoContainerDark,
-    onSecondaryContainer = Color(0xFFDEE2FF),
-    tertiary = NovaCoralDark,
-    onTertiary = Color(0xFF611309),
-    tertiaryContainer = NovaCoralContainerDark,
-    onTertiaryContainer = Color(0xFFFFDAD3),
-    background = Color(0xFF0C1016),
-    onBackground = Color(0xFFE5EAF2),
-    surface = Color(0xFF0C1016),
-    onSurface = Color(0xFFE5EAF2),
-    surfaceVariant = Color(0xFF1E2530),
-    onSurfaceVariant = Color(0xFFB3BCCB),
-    surfaceContainerLowest = Color(0xFF070A0E),
-    surfaceContainerLow = Color(0xFF121720),
-    surfaceContainer = Color(0xFF171D28),
-    surfaceContainerHigh = Color(0xFF1E2633),
-    surfaceContainerHighest = Color(0xFF262F3F),
-    outline = Color(0xFF7B8798),
-    outlineVariant = Color(0xFF2F3848),
+    primary = PeachDark,
+    onPrimary = PeachOnDark,
+    primaryContainer = EspressoContainerDark,
+    onPrimaryContainer = EspressoOnContainerDark,
+    secondary = Color(0xFFD4C3B4),
+    onSecondary = Color(0xFF34271B),
+    secondaryContainer = Color(0xFF2B231D),
+    onSecondaryContainer = Color(0xFFF2DFCF),
+    tertiary = Color(0xFFB5CCA8),
+    onTertiary = Color(0xFF22351A),
+    tertiaryContainer = Color(0xFF2A3623),
+    onTertiaryContainer = Color(0xFFD8ECCC),
+    background = Color(0xFF0E0C0A),
+    onBackground = Color(0xFFF2EBE4),
+    surface = Color(0xFF0E0C0A),
+    onSurface = Color(0xFFF2EBE4),
+    surfaceVariant = Color(0xFF25201B),
+    onSurfaceVariant = Color(0xFFC4B8AC),
+    surfaceContainerLowest = Color(0xFF080706),
+    surfaceContainerLow = Color(0xFF1A1612),
+    surfaceContainer = Color(0xFF211B16),
+    surfaceContainerHigh = Color(0xFF2A221C),
+    surfaceContainerHighest = Color(0xFF352C25),
+    outline = Color(0xFF8C7F73),
+    outlineVariant = Color(0xFF342C24),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005)
 )
@@ -105,63 +103,61 @@ private fun ColorScheme.toAmoled(): ColorScheme = copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF090B0E),
-    surfaceContainer = Color(0xFF111419),
-    surfaceContainerHigh = Color(0xFF171C23),
-    surfaceContainerHighest = Color(0xFF1F252E),
-    outlineVariant = Color(0xFF262D38)
+    surfaceContainerLow = Color(0xFF15120F),
+    surfaceContainer = Color(0xFF1B1510),
+    surfaceContainerHigh = Color(0xFF241D17),
+    surfaceContainerHighest = Color(0xFF2E251E),
+    outlineVariant = Color(0xFF2D251E)
 )
 
 val NovaShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 val NovaTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.6).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontSize = 29.sp,
+        lineHeight = 35.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 23.sp,
-        lineHeight = 29.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
         letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.1).sp
+        letterSpacing = (-0.15).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.05.sp
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.1.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -172,13 +168,13 @@ val NovaTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
+        fontSize = 13.5.sp,
         lineHeight = 19.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.5.sp,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
         fontFeatureSettings = "tnum"
     ),
@@ -186,43 +182,70 @@ val NovaTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.5.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.1.sp
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.25.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.35.sp,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
         fontFeatureSettings = "tnum"
     )
 )
 
-// Expressive accent palette for categories (balanced for light/dark/AMOLED)
-object CategoryPalette {
-    val Images = Color(0xFF39C6B8)
-    val Videos = Color(0xFF7B8CFF)
-    val Audio = Color(0xFFFF7FA3)
-    val Documents = Color(0xFF4CA8FF)
-    val Pdfs = Color(0xFFFF735B)
-    val Archives = Color(0xFFFFB547)
-    val Apks = Color(0xFF56D47F)
-    val Downloads = Color(0xFF47D1FF)
-    val Other = Color(0xFF94A3B8)
+val LocalNovaIsDark = staticCompositionLocalOf { true }
+
+data class CategoryTileColors(
+    val container: Color,
+    val badge: Color,
+    val content: Color
+)
+
+fun categoryTileColors(category: FileCategory, isDark: Boolean): CategoryTileColors {
+    return if (isDark) {
+        when (category) {
+            FileCategory.IMAGES -> CategoryTileColors(Color(0xFF102A22), Color(0xFF1A4638), Color(0xFF7BE8BE))
+            FileCategory.VIDEOS -> CategoryTileColors(Color(0xFF33181E), Color(0xFF52252F), Color(0xFFFF9AA9))
+            FileCategory.AUDIO -> CategoryTileColors(Color(0xFF302213), Color(0xFF4F3820), Color(0xFFFFC580))
+            FileCategory.DOCUMENTS -> CategoryTileColors(Color(0xFF142138), Color(0xFF21365C), Color(0xFF9AC2FF))
+            FileCategory.PDFS -> CategoryTileColors(Color(0xFF35171A), Color(0xFF572429), Color(0xFFFF9A9A))
+            FileCategory.ARCHIVES -> CategoryTileColors(Color(0xFF262A13), Color(0xFF3E451F), Color(0xFFD6E07B))
+            FileCategory.APKS -> CategoryTileColors(Color(0xFF162C1B), Color(0xFF22472B), Color(0xFF8BE8A2))
+            FileCategory.OTHER, FileCategory.ALL -> CategoryTileColors(Color(0xFF221F1D), Color(0xFF36312D), Color(0xFFD6CCC4))
+        }
+    } else {
+        when (category) {
+            FileCategory.IMAGES -> CategoryTileColors(Color(0xFFE3F7EE), Color(0xFFC2EED9), Color(0xFF0E6B47))
+            FileCategory.VIDEOS -> CategoryTileColors(Color(0xFFFFE8EC), Color(0xFFFFCDD6), Color(0xFFB52B49))
+            FileCategory.AUDIO -> CategoryTileColors(Color(0xFFFFF1E0), Color(0xFFFFDCBA), Color(0xFF9C5406))
+            FileCategory.DOCUMENTS -> CategoryTileColors(Color(0xFFE4EEFF), Color(0xFFC7DCFF), Color(0xFF1E4FA8))
+            FileCategory.PDFS -> CategoryTileColors(Color(0xFFFFE8E8), Color(0xFFFFCDCD), Color(0xFFA82424))
+            FileCategory.ARCHIVES -> CategoryTileColors(Color(0xFFF4F6DF), Color(0xFFE4E9B6), Color(0xFF55600D))
+            FileCategory.APKS -> CategoryTileColors(Color(0xFFE4F7E8), Color(0xFFC3ECCB), Color(0xFF1A6B2F))
+            FileCategory.OTHER, FileCategory.ALL -> CategoryTileColors(Color(0xFFECEFF6), Color(0xFFDCE2EE), Color(0xFF3A4256))
+        }
+    }
 }
 
-/**
- * Material 3 Expressive spring physics tokens tuned for Nothing Phone (3a) 120Hz AMOLED display.
- */
+object CategoryPalette {
+    val Images = Color(0xFF2FB883)
+    val Videos = Color(0xFFE85673)
+    val Audio = Color(0xFFE89135)
+    val Documents = Color(0xFF2F5BE3)
+    val Pdfs = Color(0xFFD94A4A)
+    val Archives = Color(0xFF8C9626)
+    val Apks = Color(0xFF34A853)
+    val Downloads = Color(0xFF3586E8)
+    val Other = Color(0xFF7B8599)
+}
+
 object NovaExpressiveMotion {
     fun <T> defaultSpatial() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 0.72f,
@@ -235,10 +258,6 @@ object NovaExpressiveMotion {
     fun <T> slowSpatial() = androidx.compose.animation.core.spring<T>(
         dampingRatio = 0.78f,
         stiffness = 200f
-    )
-    fun <T> defaultEffects() = androidx.compose.animation.core.spring<T>(
-        dampingRatio = 1.0f,
-        stiffness = 1600f
     )
 }
 
@@ -276,10 +295,12 @@ fun NovaFilesTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = NovaShapes,
-        typography = NovaTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalNovaIsDark provides useDark) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            shapes = NovaShapes,
+            typography = NovaTypography,
+            content = content
+        )
+    }
 }

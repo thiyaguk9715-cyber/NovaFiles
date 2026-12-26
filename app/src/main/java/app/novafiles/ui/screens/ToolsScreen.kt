@@ -1,6 +1,5 @@
 package app.novafiles.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,10 +40,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.novafiles.core.model.FileCategory
 import app.novafiles.core.util.Formatters
 import app.novafiles.ui.state.NovaUiState
-import app.novafiles.ui.theme.CategoryPalette
+import app.novafiles.ui.theme.LocalNovaIsDark
+import app.novafiles.ui.theme.categoryTileColors
+
+private data class ToolGridItem(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val badgeBg: Color,
+    val iconTint: Color,
+    val onClick: () -> Unit
+)
 
 @Composable
 fun ToolsScreen(
@@ -51,140 +66,162 @@ fun ToolsScreen(
     onOpenDuplicates: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenArchives: () -> Unit,
-    onOpenBrowseToZip: () -> Unit
+    onOpenBrowseToZip: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenRecents: () -> Unit
 ) {
+    val isDark = LocalNovaIsDark.current
+    val docs = categoryTileColors(FileCategory.DOCUMENTS, isDark)
+    val images = categoryTileColors(FileCategory.IMAGES, isDark)
+    val videos = categoryTileColors(FileCategory.VIDEOS, isDark)
+    val audio = categoryTileColors(FileCategory.AUDIO, isDark)
+    val pdfs = categoryTileColors(FileCategory.PDFS, isDark)
+    val archives = categoryTileColors(FileCategory.ARCHIVES, isDark)
+    val apks = categoryTileColors(FileCategory.APKS, isDark)
+
+    val tools = listOf(
+        ToolGridItem(
+            title = "Storage analyzer",
+            subtitle = "See what's using space",
+            icon = Icons.Rounded.PieChart,
+            badgeBg = docs.badge,
+            iconTint = docs.content,
+            onClick = onOpenAnalyzer
+        ),
+        ToolGridItem(
+            title = "Duplicate finder",
+            subtitle = "Find identical files",
+            icon = Icons.Rounded.FileCopy,
+            badgeBg = archives.badge,
+            iconTint = archives.content,
+            onClick = onOpenDuplicates
+        ),
+        ToolGridItem(
+            title = "Large files",
+            subtitle = "Files larger than $largeThresholdMb MB",
+            icon = Icons.Rounded.DataUsage,
+            badgeBg = videos.badge,
+            iconTint = videos.content,
+            onClick = onOpenLargeFiles
+        ),
+        ToolGridItem(
+            title = "Recycle Bin",
+            subtitle = if (state.trashEntries.isEmpty()) "Restore deleted items"
+            else "${Formatters.formatCount(state.trashEntries.size, "item")} waiting",
+            icon = Icons.Rounded.DeleteOutline,
+            badgeBg = pdfs.badge,
+            iconTint = pdfs.content,
+            onClick = onOpenTrash
+        ),
+        ToolGridItem(
+            title = "Archive viewer",
+            subtitle = "Preview & extract ZIPs",
+            icon = Icons.Rounded.Archive,
+            badgeBg = images.badge,
+            iconTint = images.content,
+            onClick = onOpenArchives
+        ),
+        ToolGridItem(
+            title = "Create ZIP",
+            subtitle = "Pack files & folders",
+            icon = Icons.Rounded.FolderZip,
+            badgeBg = apks.badge,
+            iconTint = apks.content,
+            onClick = onOpenBrowseToZip
+        ),
+        ToolGridItem(
+            title = "Favorites",
+            subtitle = "Your pinned items",
+            icon = Icons.Rounded.Star,
+            badgeBg = audio.badge,
+            iconTint = audio.content,
+            onClick = onOpenFavorites
+        ),
+        ToolGridItem(
+            title = "Recent files",
+            subtitle = "Recently modified",
+            icon = Icons.Rounded.History,
+            badgeBg = docs.badge,
+            iconTint = docs.content,
+            onClick = onOpenRecents
+        )
+    )
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 124.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                Text("Tools", style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Local storage intelligence — zero cloud uploads",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
+        // Large bold header matching Fylo Tools tab
         item {
             Text(
-                "Cleanup & analysis",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+                text = "Tools",
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
         }
 
-        item {
-            ToolFeatureCard(
-                title = "Storage analyzer",
-                subtitle = "Visual breakdown by category and largest folders on your device",
-                badge = state.analysisReport?.let { Formatters.formatBytes(it.totalScannedBytes) },
-                icon = Icons.Rounded.PieChart,
-                accent = CategoryPalette.Documents,
-                onClick = onOpenAnalyzer
-            )
-        }
-
-        item {
-            ToolFeatureCard(
-                title = "Large file finder",
-                subtitle = "Find files larger than $largeThresholdMb MB to reclaim space quickly",
-                badge = if (state.largeFiles.isNotEmpty()) "${state.largeFiles.size} found" else null,
-                icon = Icons.Rounded.DataUsage,
-                accent = CategoryPalette.Videos,
-                onClick = onOpenLargeFiles
-            )
-        }
-
-        item {
-            val wasted = state.duplicateGroups.sumOf { it.wastedBytes }
-            ToolFeatureCard(
-                title = "Duplicate file finder",
-                subtitle = "3-stage byte size + partial & full SHA-256 checksum matching",
-                badge = if (wasted > 0L) "${Formatters.formatBytes(wasted)} extra" else null,
-                icon = Icons.Rounded.FileCopy,
-                accent = CategoryPalette.Archives,
-                onClick = onOpenDuplicates
-            )
-        }
-
-        item {
-            ToolFeatureCard(
-                title = "Recycle Bin",
-                subtitle = if (state.trashEntries.isEmpty()) {
-                    "Deleted items land here first so you can restore anytime"
-                } else {
-                    "${Formatters.formatCount(state.trashEntries.size, "item")} · ${Formatters.formatBytes(state.trashTotalBytes)}"
-                },
-                badge = if (state.trashEntries.isNotEmpty()) "${state.trashEntries.size}" else null,
-                icon = Icons.Rounded.DeleteOutline,
-                accent = CategoryPalette.Pdfs,
-                onClick = onOpenTrash
-            )
-        }
-
-        item {
-            Text(
-                "Archives",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-            )
-        }
-
-        item {
-            ToolFeatureCard(
-                title = "Browse & extract archives",
-                subtitle = "Preview ZIP contents, inspect ratios, and extract safely with Zip Slip protection",
-                badge = state.homeCategoryCounts[app.novafiles.core.model.FileCategory.ARCHIVES]?.let { "$it files" },
-                icon = Icons.Rounded.Archive,
-                accent = CategoryPalette.Images,
-                onClick = onOpenArchives
-            )
-        }
-
-        item {
-            ToolFeatureCard(
-                title = "Create ZIP archive",
-                subtitle = "Long-press files or folders in Browse and tap the ZIP icon to pack them locally",
-                badge = null,
-                icon = Icons.Rounded.FolderZip,
-                accent = CategoryPalette.Apks,
-                onClick = onOpenBrowseToZip
-            )
-        }
-
+        // Top highlighted banner card (matching Fylo's top banner slot — 100% honest offline privacy banner)
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
                     )
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Offline by design", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "NovaFiles does not request the INTERNET permission. Every scan, checksum, preview, and ZIP runs directly on your phone.",
+                            text = "Local & private",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "No ads, no internet permission",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                    Button(
+                        onClick = onOpenAnalyzer,
+                        shape = CircleShape
+                    ) {
+                        Text("Scan")
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Uniform 2-column tool card grid
+        tools.chunked(2).forEach { pair ->
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    pair.forEach { tool ->
+                        ToolGridCard(
+                            item = tool,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -194,71 +231,54 @@ fun ToolsScreen(
 }
 
 @Composable
-private fun ToolFeatureCard(
-    title: String,
-    subtitle: String,
-    badge: String?,
-    icon: ImageVector,
-    accent: Color,
-    onClick: () -> Unit
+private fun ToolGridCard(
+    item: ToolGridItem,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier
+            .height(142.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = item.onClick),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accent.copy(alpha = 0.16f)),
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(item.badgeBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (badge != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = accent.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = item.title,
+                    tint = item.iconTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline
-            )
+            Column {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

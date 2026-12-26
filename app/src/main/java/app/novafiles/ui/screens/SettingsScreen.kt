@@ -1,7 +1,6 @@
 package app.novafiles.ui.screens
 
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,20 +21,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -55,196 +57,284 @@ import app.novafiles.ui.components.LocalThumbnailCache
 fun SettingsScreen(
     prefs: UserPreferences,
     hasStoragePermission: Boolean,
+    onBack: () -> Unit,
     onGrantAccess: () -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
+    onSetFloatingNavBar: (Boolean) -> Unit,
     onSetViewMode: (ViewMode) -> Unit,
+    onSetFoldersFirst: (Boolean) -> Unit,
     onSetShowHidden: (Boolean) -> Unit,
+    onSetConfirmDelete: (Boolean) -> Unit,
     onSetLargeThresholdMb: (Int) -> Unit,
     onSetHaptics: (Boolean) -> Unit,
     onClearThumbCache: () -> Unit,
+    onClearRecentSearches: () -> Unit,
     onOpenTrash: () -> Unit
 ) {
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        item {
-            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                Text("Settings", style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Personalize NovaFiles for your display & workflow",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Fylo-style Settings header with Back arrow
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(start = 4.dp)
+            )
         }
 
-        // Appearance card
-        item {
-            SettingsSectionCard(title = "Appearance", icon = Icons.Rounded.DarkMode) {
-                Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Navigation section (matches Fylo's Settings layout)
+            item { SettingsSectionLabel("Navigation", Icons.Rounded.ViewCarousel) }
+            item {
+                SettingsCardToggleRow(
+                    title = "Floating navigation bar",
+                    subtitle = "Use a floating pill instead of the docked bottom bar",
+                    checked = prefs.floatingNavBar,
+                    onCheckedChange = onSetFloatingNavBar
+                )
+            }
+
+            // Browsing section (matches Fylo's inline view pills + stacked toggle cards)
+            item { SettingsSectionLabel("Browsing", Icons.Rounded.Explore) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = prefs.themeMode == mode,
-                            onClick = { onSetThemeMode(mode) },
-                            label = { Text(mode.label) },
-                            shape = CircleShape
-                        )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Default view", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ViewMode.entries.forEach { mode ->
+                                val selected = prefs.viewMode == mode
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSetViewMode(mode) },
+                                    label = { Text(mode.label) },
+                                    shape = CircleShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    ),
+                                    border = null
+                                )
+                            }
+                        }
                     }
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Spacer(Modifier.height(10.dp))
-                    SettingsToggleRow(
+            }
+            item {
+                SettingsCardToggleRow(
+                    title = "Folders first",
+                    subtitle = "Keep directories grouped above files",
+                    checked = prefs.foldersFirst,
+                    onCheckedChange = onSetFoldersFirst
+                )
+            }
+            item {
+                SettingsCardToggleRow(
+                    title = "Show hidden files",
+                    subtitle = "Display dotfiles and system folders",
+                    checked = prefs.showHiddenFiles,
+                    onCheckedChange = onSetShowHidden
+                )
+            }
+            item {
+                SettingsCardToggleRow(
+                    title = "Confirm before delete",
+                    subtitle = "Ask before moving items to Recycle Bin",
+                    checked = prefs.confirmBeforeDelete,
+                    onCheckedChange = onSetConfirmDelete
+                )
+            }
+            item {
+                SettingsCardToggleRow(
+                    title = "Haptic feedback",
+                    subtitle = "Tactile response on multi-select and long-press",
+                    checked = prefs.hapticsEnabled,
+                    onCheckedChange = onSetHaptics
+                )
+            }
+
+            // Appearance section
+            item { SettingsSectionLabel("Appearance", Icons.Rounded.Palette) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Theme mode", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = prefs.themeMode == mode
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSetThemeMode(mode) },
+                                    label = { Text(mode.label) },
+                                    shape = CircleShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    ),
+                                    border = null
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                item {
+                    SettingsCardToggleRow(
                         title = "Dynamic colors",
-                        subtitle = "Match system wallpaper palette (Material You)",
+                        subtitle = "Adapt accents from your Material You wallpaper",
                         checked = prefs.useDynamicColor,
                         onCheckedChange = onSetDynamicColor,
-                        icon = Icons.Rounded.ColorLens
+                        leadingIcon = Icons.Rounded.ColorLens
                     )
                 }
             }
-        }
 
-        // Browsing & Display
-        item {
-            SettingsSectionCard(title = "Files & display", icon = Icons.Rounded.GridView) {
-                Text("Default layout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = prefs.viewMode == ViewMode.LIST,
-                        onClick = { onSetViewMode(ViewMode.LIST) },
-                        label = { Text("List view") },
-                        shape = CircleShape
-                    )
-                    FilterChip(
-                        selected = prefs.viewMode == ViewMode.GRID,
-                        onClick = { onSetViewMode(ViewMode.GRID) },
-                        label = { Text("Grid view") },
-                        shape = CircleShape
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                SettingsToggleRow(
-                    title = "Show hidden files",
-                    subtitle = "Include dotfiles and hidden folders in Browse & Search",
-                    checked = prefs.showHiddenFiles,
-                    onCheckedChange = onSetShowHidden,
-                    icon = Icons.Rounded.Visibility
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                SettingsToggleRow(
-                    title = "Haptic feedback",
-                    subtitle = "Subtle tactile response on selection and long-press",
-                    checked = prefs.hapticsEnabled,
-                    onCheckedChange = onSetHaptics,
-                    icon = Icons.Rounded.Vibration
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                Text(
-                    "Large file threshold",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Storage & Cleanup
+            item { SettingsSectionLabel("Storage & safety", Icons.Rounded.Security) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    listOf(10, 25, 50, 100, 250, 500).forEach { mb ->
-                        FilterChip(
-                            selected = prefs.largeFileThresholdMb == mb,
-                            onClick = { onSetLargeThresholdMb(mb) },
-                            label = { Text("$mb MB") },
-                            shape = CircleShape
-                        )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Large file threshold", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(10, 25, 50, 100, 250, 500).forEach { mb ->
+                                val selected = prefs.largeFileThresholdMb == mb
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSetLargeThresholdMb(mb) },
+                                    label = { Text("$mb MB") },
+                                    shape = CircleShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    ),
+                                    border = null
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        // Storage & Safety
-        item {
-            SettingsSectionCard(title = "Storage & safety", icon = Icons.Rounded.VerifiedUser) {
-                SettingsActionRow(
+            item {
+                SettingsCardActionRow(
                     title = "All files access",
-                    subtitle = if (hasStoragePermission) "Granted" else "Tap to allow storage permission",
-                    trailingIcon = if (hasStoragePermission) Icons.Rounded.CheckCircle else null,
+                    subtitle = if (hasStoragePermission) "Granted" else "Tap to allow full storage access",
+                    icon = Icons.Rounded.FolderCopy,
+                    trailing = if (hasStoragePermission) Icons.Rounded.CheckCircle else null,
                     onClick = onGrantAccess
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                SettingsActionRow(
-                    title = "Open Recycle Bin",
+            }
+            item {
+                SettingsCardActionRow(
+                    title = "Recycle Bin",
                     subtitle = "Restore or permanently delete items",
-                    trailingIcon = Icons.Rounded.DeleteOutline,
+                    icon = Icons.Rounded.DeleteOutline,
+                    trailing = null,
                     onClick = onOpenTrash
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                SettingsActionRow(
+            }
+            item {
+                SettingsCardActionRow(
                     title = "Clear thumbnail cache",
                     subtitle = "Frees in-memory preview bitmaps",
-                    trailingIcon = null,
+                    icon = null,
+                    trailing = null,
                     onClick = {
                         LocalThumbnailCache.clear()
                         onClearThumbCache()
                     }
                 )
             }
-        }
-
-        // Nothing Phone 3a tuning note + Privacy proof
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Smartphone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Tuned for Nothing Phone (3a)", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        "True #000000 AMOLED surface option, 120Hz Material 3 Expressive spring physics, punch-hole cutout & gesture edge-to-edge padding, monochrome themed icon, and one-handed floating toolbar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            item {
+                SettingsCardActionRow(
+                    title = "Clear recent searches",
+                    subtitle = "Removes saved search keywords",
+                    icon = null,
+                    trailing = null,
+                    onClick = onClearRecentSearches
+                )
             }
-        }
 
-        // About
-        item {
-            SettingsSectionCard(title = "About NovaFiles", icon = Icons.Rounded.Info) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
+            // About & Device Tuning
+            item { SettingsSectionLabel("About", Icons.Rounded.Info) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text("NovaFiles v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                        }
                         Text(
-                            "NovaFiles v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            "Original Kotlin + Jetpack Compose + Material 3 Expressive file manager. No ads, no trackers, no internet permission, no subscriptions.",
+                            "100% local & open-source stack. No ads, no trackers, no INTERNET permission, no subscriptions.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Smartphone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Optimized for Nothing Phone (3a) · 120Hz AMOLED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -253,81 +343,109 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
-    icon: ImageVector,
-    content: @Composable () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+private fun SettingsSectionLabel(title: String, icon: ImageVector) {
+    Row(
+        modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.height(12.dp))
-            content()
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 
 @Composable
-private fun SettingsToggleRow(
+private fun SettingsCardToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    icon: ImageVector
+    leadingIcon: ImageVector? = null
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
-private fun SettingsActionRow(
+private fun SettingsCardActionRow(
     title: String,
     subtitle: String,
-    trailingIcon: ImageVector?,
+    icon: ImageVector?,
+    trailing: ImageVector?,
     onClick: () -> Unit
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (trailingIcon != null) {
-            Icon(
-                trailingIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (trailing != null) {
+                Icon(trailing, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }

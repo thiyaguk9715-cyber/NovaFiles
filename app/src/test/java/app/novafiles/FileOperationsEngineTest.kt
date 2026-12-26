@@ -39,6 +39,9 @@ class FileOperationsEngineTest {
 
         val bySizeDesc = engine.listDirectory(root, showHidden = false, SortOption.SIZE, SortOrder.DESC)
         assertEquals(listOf("Apps", "Docs", "alpha.txt", "zebra.txt"), bySizeDesc.map { it.name })
+
+        val mixedAlpha = engine.listDirectory(root, showHidden = false, SortOption.NAME, SortOrder.ASC, foldersFirst = false)
+        assertEquals(listOf("alpha.txt", "Apps", "Docs", "zebra.txt"), mixedAlpha.map { it.name })
     }
 
     @Test

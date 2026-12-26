@@ -52,8 +52,10 @@ data class NovaUiState(
     val currentPath: String = "",
     val categoryFilter: FileCategory = FileCategory.ALL,
     val isCategoryMode: Boolean = false,
+    val specialModeLabel: String? = null,
     val directoryItems: List<FileItem> = emptyList(),
     val searchQuery: String = "",
+    val searchCategory: FileCategory = FileCategory.ALL,
     val isSearching: Boolean = false,
     val searchResults: List<FileItem> = emptyList(),
     val isLoadingBrowse: Boolean = false,
@@ -85,8 +87,7 @@ data class NovaUiState(
 ) {
     val primaryStorage: StorageInfo? get() = volumes.firstOrNull { it.isPrimary } ?: volumes.firstOrNull()
     val selectionMode: Boolean get() = selectedPaths.isNotEmpty()
-    val visibleItems: List<FileItem>
-        get() = if (searchQuery.isNotBlank()) searchResults else directoryItems
+    val visibleItems: List<FileItem> get() = directoryItems
 }
 
 class NovaViewModel(application: Application) : AndroidViewModel(application) {
@@ -121,8 +122,12 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             preferences.collect { prefs ->
                 refreshFavorites(prefs.favoritePaths)
-                if (_uiState.value.hasStoragePermission && !_uiState.value.isCategoryMode) {
-                    loadDirectory(_uiState.value.currentPath, prefs = prefs)
+                if (_uiState.value.hasStoragePermission && _uiState.value.specialModeLabel == null) {
+                    if (_uiState.value.isCategoryMode) {
+                        loadCategory(_uiState.value.categoryFilter, prefs)
+                    } else {
+                        loadDirectory(_uiState.value.currentPath, prefs)
+                    }
                 }
             }
         }
@@ -156,7 +161,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (granted) {
-                val recents = withContext(Dispatchers.IO) { storageHelper.loadRecentFiles(18) }
+                val recents = withContext(Dispatchers.IO) { storageHelper.loadRecentFiles(100) }
                 val catCounts = withContext(Dispatchers.IO) {
                     val map = mutableMapOf<FileCategory, Int>()
                     listOf(
@@ -168,17 +173,13 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                         FileCategory.ARCHIVES,
                         FileCategory.APKS
                     ).forEach { cat ->
-                        map[cat] = storageHelper.queryCategoryFiles(cat, limit = 999).size
+                        map[cat] = storageHelper.queryCategoryFiles(cat, limit = 5000).size
                     }
                     map
                 }
                 _uiState.update { it.copy(recentFiles = recents, homeCategoryCounts = catCounts) }
                 refreshFavorites(preferences.value.favoritePaths)
-                if (_uiState.value.isCategoryMode) {
-                    loadCategory(_uiState.value.categoryFilter)
-                } else {
-                    loadDirectory(_uiState.value.currentPath.ifBlank { root })
-                }
+                refreshCurrentBrowse()
             }
         }
     }
@@ -189,24 +190,54 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 val f = File(path)
                 if (f.exists()) fileOps.toFileItem(f) else null
             }.sortedBy { it.name.lowercase() }
-            _uiState.update { it.copy(favoriteItems = items) }
+            _uiState.update {
+                val next = it.copy(favoriteItems = items)
+                if (it.specialModeLabel == "Favorites") next.copy(directoryItems = items) else next
+            }
         }
     }
 
     fun navigateToFolder(path: String) {
-        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 currentPath = path,
                 isCategoryMode = false,
+                specialModeLabel = null,
                 categoryFilter = FileCategory.ALL,
-                searchQuery = "",
-                searchResults = emptyList(),
-                isSearching = false,
                 selectedPaths = emptySet()
             )
         }
         loadDirectory(path)
+    }
+
+    fun openRecentFilesBrowse() {
+        browseJob?.cancel()
+        _uiState.update {
+            it.copy(
+                specialModeLabel = "Recent files",
+                isCategoryMode = false,
+                selectedPaths = emptySet(),
+                isLoadingBrowse = true
+            )
+        }
+        browseJob = viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) { storageHelper.loadRecentFiles(120) }
+            _uiState.update { it.copy(recentFiles = items, directoryItems = items, isLoadingBrowse = false) }
+        }
+    }
+
+    fun openFavoritesBrowse() {
+        browseJob?.cancel()
+        _uiState.update {
+            it.copy(
+                specialModeLabel = "Favorites",
+                isCategoryMode = false,
+                selectedPaths = emptySet(),
+                directoryItems = it.favoriteItems,
+                isLoadingBrowse = false
+            )
+        }
+        refreshFavorites(preferences.value.favoritePaths)
     }
 
     fun navigateUp(): Boolean {
@@ -215,11 +246,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             clearSelection()
             return true
         }
-        if (state.searchQuery.isNotBlank()) {
-            updateSearchQuery("")
-            return true
-        }
-        if (state.isCategoryMode) {
+        if (state.isCategoryMode || state.specialModeLabel != null) {
             navigateToFolder(state.primaryRoot)
             return true
         }
@@ -242,28 +269,24 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             navigateToFolder(_uiState.value.primaryRoot)
             return
         }
-        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 isCategoryMode = true,
+                specialModeLabel = null,
                 categoryFilter = category,
-                searchQuery = "",
-                searchResults = emptyList(),
-                isSearching = false,
                 selectedPaths = emptySet()
             )
         }
         loadCategory(category)
     }
 
-    private fun loadCategory(category: FileCategory) {
+    private fun loadCategory(category: FileCategory, prefs: UserPreferences = preferences.value) {
         browseJob?.cancel()
         browseJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingBrowse = true) }
-            val prefs = preferences.value
             val items = withContext(Dispatchers.IO) {
-                val raw = storageHelper.queryCategoryFiles(category, limit = 600)
-                fileOps.sortItems(raw, prefs.sortOption, prefs.sortOrder)
+                val raw = storageHelper.queryCategoryFiles(category, limit = 800)
+                fileOps.sortItems(raw, prefs.sortOption, prefs.sortOrder, prefs.foldersFirst)
             }
             _uiState.update { it.copy(directoryItems = items, isLoadingBrowse = false) }
         }
@@ -279,7 +302,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     showHidden = prefs.showHiddenFiles,
                     sortOption = prefs.sortOption,
                     sortOrder = prefs.sortOrder,
-                    excludedDirNames = setOf(RecycleBinEngine.TRASH_DIR_NAME)
+                    excludedDirNames = setOf(RecycleBinEngine.TRASH_DIR_NAME),
+                    foldersFirst = prefs.foldersFirst
                 )
             }
             _uiState.update { it.copy(directoryItems = items, isLoadingBrowse = false) }
@@ -288,38 +312,53 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshCurrentBrowse() {
         val state = _uiState.value
-        if (state.isCategoryMode) {
-            loadCategory(state.categoryFilter)
-        } else {
-            loadDirectory(state.currentPath)
+        when {
+            state.specialModeLabel == "Recent files" -> openRecentFilesBrowse()
+            state.specialModeLabel == "Favorites" -> openFavoritesBrowse()
+            state.isCategoryMode -> loadCategory(state.categoryFilter)
+            else -> loadDirectory(state.currentPath.ifBlank { state.primaryRoot })
         }
     }
 
-    fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+    // Dedicated Search Tab logic
+    fun updateGlobalSearch(query: String, category: FileCategory = _uiState.value.searchCategory) {
+        _uiState.update { it.copy(searchQuery = query, searchCategory = category) }
         searchJob?.cancel()
-        if (query.isBlank()) {
+        if (query.isBlank() && category == FileCategory.ALL) {
             _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
             return
         }
-        val state = _uiState.value
+        if (!_uiState.value.hasStoragePermission) return
         val prefs = preferences.value
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true) }
             val results = withContext(Dispatchers.IO) {
-                if (state.isCategoryMode) {
-                    state.directoryItems.filter { it.name.contains(query.trim(), ignoreCase = true) }
+                if (query.isBlank() && category != FileCategory.ALL) {
+                    storageHelper.queryCategoryFiles(category, limit = 500)
                 } else {
                     fileOps.search(
-                        root = File(state.currentPath),
+                        root = storageHelper.primaryStorageRoot(),
                         query = query,
                         showHidden = prefs.showHiddenFiles,
-                        categoryFilter = state.categoryFilter,
+                        categoryFilter = category,
+                        maxResults = 400,
                         excludedPaths = setOf(storageHelper.getTrashDirectory().absolutePath)
                     )
                 }
             }
             _uiState.update { it.copy(searchResults = results, isSearching = false) }
+        }
+    }
+
+    fun submitSearchQuery(query: String) {
+        viewModelScope.launch { prefsRepo.recordRecentSearch(query) }
+        updateGlobalSearch(query, _uiState.value.searchCategory)
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch {
+            prefsRepo.clearRecentSearches()
+            emitMessage("Recent searches cleared")
         }
     }
 
@@ -333,7 +372,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectAllVisible() {
-        val visible = _uiState.value.visibleItems.map { it.path }.toSet()
+        val visible = _uiState.value.directoryItems.map { it.path }.toSet()
         _uiState.update { state ->
             val allSelected = visible.isNotEmpty() && state.selectedPaths.containsAll(visible)
             state.copy(selectedPaths = if (allSelected) emptySet() else visible)
@@ -371,7 +410,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         val label = if (mode == ClipboardMode.COPY) "copied" else "ready to move"
-        emitMessage("${Formatters.formatCount(paths.size, "item")} $label — pick destination")
+        emitMessage("${Formatters.formatCount(paths.size, "item")} $label — open destination & paste")
     }
 
     fun clearClipboard() {
@@ -461,10 +500,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(transferProgress = null, selectedPaths = emptySet()) }
             emitMessage(lastError ?: "Moved ${Formatters.formatCount(movedCount, "item")} to Recycle Bin")
             refreshAll()
-            // Remove trashed paths from active analysis/duplicate results immediately
             val trashedSet = paths.toSet()
             _uiState.update { state ->
                 state.copy(
+                    searchResults = state.searchResults.filterNot { it.path in trashedSet },
                     largeFiles = state.largeFiles.filterNot { it.path in trashedSet },
                     duplicateGroups = state.duplicateGroups.mapNotNull { group ->
                         val remaining = group.files.filterNot { it.path in trashedSet }
@@ -668,9 +707,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Viewers
-    fun openImageViewer(item: FileItem) {
+    fun openImageViewer(item: FileItem, pool: List<FileItem> = _uiState.value.directoryItems) {
         recordOpened(item)
-        val siblingImages = _uiState.value.visibleItems.filter { it.isImage }.ifEmpty { listOf(item) }
+        val siblingImages = pool.filter { it.isImage }.ifEmpty { listOf(item) }
         val idx = siblingImages.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
         _uiState.update { it.copy(activeImageList = siblingImages, activeImageIndex = idx) }
     }
@@ -747,13 +786,12 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setDynamicColor(enabled) }
     }
 
-    fun setViewMode(mode: ViewMode) {
-        viewModelScope.launch { prefsRepo.setViewMode(mode) }
+    fun setFloatingNavBar(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setFloatingNavBar(enabled) }
     }
 
-    fun toggleViewMode() {
-        val next = if (preferences.value.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
-        setViewMode(next)
+    fun setViewMode(mode: ViewMode) {
+        viewModelScope.launch { prefsRepo.setViewMode(mode) }
     }
 
     fun setSort(option: SortOption, order: SortOrder) {
@@ -763,11 +801,22 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setFoldersFirst(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setFoldersFirst(enabled)
+            refreshCurrentBrowse()
+        }
+    }
+
     fun setShowHidden(show: Boolean) {
         viewModelScope.launch {
             prefsRepo.setShowHidden(show)
             refreshCurrentBrowse()
         }
+    }
+
+    fun setConfirmBeforeDelete(confirm: Boolean) {
+        viewModelScope.launch { prefsRepo.setConfirmBeforeDelete(confirm) }
     }
 
     fun setLargeFileThresholdMb(mb: Int) {

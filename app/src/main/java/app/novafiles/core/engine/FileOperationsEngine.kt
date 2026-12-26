@@ -52,7 +52,8 @@ class FileOperationsEngine {
         sortOption: SortOption = SortOption.NAME,
         sortOrder: SortOrder = SortOrder.ASC,
         categoryFilter: FileCategory = FileCategory.ALL,
-        excludedDirNames: Set<String> = emptySet()
+        excludedDirNames: Set<String> = emptySet(),
+        foldersFirst: Boolean = true
     ): List<FileItem> {
         if (!directory.exists() || !directory.isDirectory) return emptyList()
         val children = try {
@@ -68,13 +69,14 @@ class FileOperationsEngine {
                 categoryFilter == FileCategory.ALL || item.isDirectory || item.category == categoryFilter
             }
             .toList()
-        return sortItems(items, sortOption, sortOrder)
+        return sortItems(items, sortOption, sortOrder, foldersFirst)
     }
 
     fun sortItems(
         items: List<FileItem>,
         sortOption: SortOption,
-        sortOrder: SortOrder
+        sortOrder: SortOrder,
+        foldersFirst: Boolean = true
     ): List<FileItem> {
         val primaryComparator: Comparator<FileItem> = when (sortOption) {
             SortOption.NAME -> compareBy<FileItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -84,8 +86,11 @@ class FileOperationsEngine {
         }
         val ordered = (if (sortOrder == SortOrder.ASC) primaryComparator else primaryComparator.reversed())
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-        // Always keep folders grouped before files for predictable file manager navigation
-        return items.sortedWith(compareBy<FileItem> { !it.isDirectory }.then(ordered))
+        return if (foldersFirst) {
+            items.sortedWith(compareBy<FileItem> { !it.isDirectory }.then(ordered))
+        } else {
+            items.sortedWith(ordered)
+        }
     }
 
     fun search(
