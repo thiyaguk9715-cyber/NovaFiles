@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back folder tab plate -->
+    <path
+        android:pathData="M28,36 C28,31.6 31.6,28 36,28 L46,28 C48.4,28 50.6,29.1 52,31 L56,36 L72,36 C76.4,36 80,39.6 80,44 L80,70 C80,75.5 75.5,80 70,80 L38,80 C32.5,80 28,75.5 28,70 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="80"
+                android:startX="28"
+                android:startY="28"
+                android:type="linear">
+                <item android:color="#2AE8C8" android:offset="0" />
+                <item android:color="#19B5C8" android:offset="0.55" />
+                <item android:color="#4E7BFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Front frosted translucent sheet -->
+    <path
+        android:fillColor="#EBF5FF"
+        android:fillAlpha="0.18"
+        android:pathData="M28,48 C28,44.7 30.7,42 34,42 L74,42 C77.3,42 80,44.7 80,48 L80,70 C80,75.5 75.5,80 70,80 L38,80 C32.5,80 28,75.5 28,70 Z" />
+
+    <!-- Signature Nova four-point star prism -->
+    <path
+        android:fillColor="#0B131E"
+        android:fillAlpha="0.88"
+        android:pathData="M54,46 C55.6,54.8 59.2,58.4 68,60 C59.2,61.6 55.6,65.2 54,74 C52.4,65.2 48.8,61.6 40,60 C48.8,58.4 52.4,54.8 54,46 Z" />
+
+    <!-- Inner bright core diamond -->
+    <path
+        android:fillColor="#F4FFFD"
+        android:pathData="M54,55.5 L58.5,60 L54,64.5 L49.5,60 Z" />
+</vector>
